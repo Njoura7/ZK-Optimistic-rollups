@@ -13,11 +13,7 @@ Blockchain throughput is limited by design, not accident. This chapter traces wh
 
 Bitcoin~\cite{nakamoto2008bitcoin} established a decentralised consensus model for exchanging value without intermediaries. Ethereum extended it with a programmable execution layer~\cite{wood2014ethereum}. Both networks face a hard throughput ceiling: Bitcoin sustains roughly seven transactions per second and Ethereum around fifteen, both governed by block-level resource limits~\cite{croman2016scaling}. From a distributed systems perspective, a blockchain is a specific instance of a replicated state machine~\cite{vansteen2023distributed}---one designed for adversarial settings where participants cannot be assumed to trust each other.
 
-A blockchain can be modelled as a state machine. At each block~$t$ the network holds a global state~$S_t$; incoming transactions produce a successor:
-\begin{equation}
-  S_{t+1} = \text{apply}(S_t,\ \text{txs}_t)
-\end{equation}
-Integrity rests on three properties~\cite{vansteen2023distributed}: consensus (agreement on transaction ordering), finality (irreversibility of confirmed blocks), and data availability (full auditability by any participant). Layer~2 systems inherit these properties from the base layer rather than building them independently. The commitment posted to Layer~1 is the mechanism through which that inheritance is anchored.
+A blockchain is a replicated state machine that applies batches of transactions to move from one state to the next~\cite{vansteen2023distributed}. Integrity rests on three properties: consensus (agreement on transaction ordering), finality (irreversibility of confirmed blocks), and data availability (full auditability by any participant). Layer~2 systems inherit these properties from the base layer rather than building them independently. The commitment posted to Layer~1 is the mechanism through which that inheritance is anchored.
 
 % -----------------------------------------
 \section{The Layer~2 Execution Model}
@@ -26,23 +22,14 @@ Integrity rests on three properties~\cite{vansteen2023distributed}: consensus (a
 
 Layer~2 systems separate execution from settlement~\cite{gudgeon2020sok}. A sequencer orders transactions, executes them off-chain, and periodically submits a state commitment to a Layer~1 smart contract. Security derives from that on-chain commitment, not from the off-chain environment.
 
-The economic motivation is cost amortisation. One Layer~1 verification is shared across an entire batch:
-\begin{equation}
-  \text{Cost per L2 tx} =
-    \frac{\text{L1 batch cost} + \text{L2 execution cost}}{\text{batch size}}
-\end{equation}
-The two dominant rollup families differ in what the sequencer submits alongside the state root: a cryptographic validity proof in the ZK case, or nothing---relying instead on a post-hoc fraud challenge---in the Optimistic case~\cite{sok-layer2}. In this thesis, gas consumption is measured as EVM gas units reported by the Hardhat node. These reflect opcode costs and allow a relative comparison between architectures, but they do not correspond to ETH or dollar amounts because Hardhat uses a fixed gas price rather than a market-derived one.
+The economic motivation is cost amortisation: one Layer~1 verification is shared across an entire batch, so the on-chain cost per transaction falls as the batch grows~\cite{sok-layer2}. The two dominant rollup families differ in what the sequencer submits alongside the state root: a cryptographic validity proof in the ZK case, or nothing---relying instead on a post-hoc fraud challenge---in the Optimistic case~\cite{sok-layer2}. In this thesis, gas consumption is measured as EVM gas units reported by the Hardhat node. These reflect opcode costs and allow a relative comparison between architectures, but they do not correspond to ETH or dollar amounts because Hardhat uses a fixed gas price rather than a market-derived one.
 
 % -----------------------------------------
 \section{ZK Rollups}
 \label{sec:zk}
 % -----------------------------------------
 
-A ZK~Rollup requires a validity proof with every state commitment~\cite{sok-layer2}. The prover computes a zk-SNARK attesting that the transition from $\text{state}_\text{old}$ to $\text{state}_\text{new}$ is correct:
-\begin{equation}
-  \pi = \text{Prove}(\text{state}_\text{old},\ \text{txs},\ \text{state}_\text{new})
-\end{equation}
-The Layer~1 verifier contract accepts or rejects the submission immediately based on the proof alone---no waiting period is needed~\cite{sok-layer2}. Production systems use several proof systems, including Groth16, PLONK, and STARKs~\cite{groth2016size,gabizon2019plonk,bensasson2018stark}; the framework replaces the verifier with a mock.
+A ZK~Rollup requires a validity proof with every state commitment~\cite{sok-layer2}. A prover generates a succinct proof~$\pi$ that the transition from the old state to the new state is correct~\cite{groth2016size}. The Layer~1 verifier contract accepts or rejects the submission immediately based on the proof alone---no waiting period is needed~\cite{sok-layer2}. Production systems use several proof systems, including Groth16, PLONK, and STARKs~\cite{groth2016size,gabizon2019plonk,bensasson2018stark}; the framework replaces the verifier with a mock.
 
 \textbf{Security.}
 Safety follows from proof soundness: a dishonest sequencer cannot produce a valid proof for an incorrect state transition. In this framework finality follows the proof plus five L1 blocks (Chapter~\ref{ch:evaluation}); production parameters differ.
@@ -99,5 +86,3 @@ Both rollup families move execution off-chain and anchor security on-chain, but 
     \caption{Rollup properties compared}
     \label{tab:bg-summary}
 \end{table}
-
-Chapter~\ref{ch:relatedwork} reviews how the literature has studied these properties and identifies what is still missing.

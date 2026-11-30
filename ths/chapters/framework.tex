@@ -32,11 +32,30 @@ The third component is a web dashboard built with Flask~\cite{flask2024}. It sho
 
 The fourth component is the metrics stack. Prometheus~\cite{prometheus2024} scrapes metrics from each sequencer (ports 9100 and 9101) and Grafana~\cite{grafana2024} visualises the data. This gives us time-series records we can analyse later.
 
-Figure~\ref{fig:architecture} shows how these pieces connect. Figure~\ref{fig:batch-flow} traces one transaction through them.
+Figure~\ref{fig:architecture} shows how these pieces connect.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.85\textwidth]{architecture/system-architecture.png}
+    \begin{tikzpicture}[
+        component/.style={draw, rounded corners, align=center,
+            minimum width=3.0cm, minimum height=0.9cm, font=\footnotesize},
+        flow/.style={->, thick}
+    ]
+        \node[component] (driver) at (-6.0,1.5) {Scenario driver\\(Flask dashboard)};
+        \node[component] (zk) at (-2.8,3.0) {ZK sequencer\\port 5000};
+        \node[component] (opt) at (-2.8,0.0) {Optimistic sequencer\\port 5001};
+        \node[component] (l1) at (0.6,1.5) {Shared Hardhat L1\\ZKVerifier and OptimisticVerifier};
+        \node[component] (prom) at (0.6,-2.0) {Prometheus\\ports 9100 and 9101};
+        \node[component] (graf) at (4.2,-2.0) {Grafana};
+
+        \draw[flow] (driver.east) -- (zk.west);
+        \draw[flow] (driver.east) -- (opt.west);
+        \draw[flow] (zk.east) -- (l1.north);
+        \draw[flow] (opt.east) -- (l1.south);
+        \draw[flow] (zk.south) -- (prom.north west);
+        \draw[flow] (opt.south east) -- (prom.north east);
+        \draw[flow] (prom.east) -- (graf.west);
+    \end{tikzpicture}
     \caption{Framework components}
     \label{fig:architecture}
 \end{figure}
@@ -75,13 +94,6 @@ When we submit a transaction, here is what happens. The test scenario sends HTTP
 The Layer~1 contract either verifies the proof (ZK) or opens a challenge window (Optimistic). For ZK, finality happens when the proof is verified and five additional blocks have passed. For Optimistic, finality happens when the challenge window closes and no dispute was filed.
 
 We record the submission block and the block at which the contract rule is satisfied. Hardhat does not assign a wall-clock duration to those blocks. The separate L1 submission histogram records the time from transaction send to receipt.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.70\textwidth,height=0.72\textheight,keepaspectratio]{architecture/batch-flow.png}
-    \caption{Batch flow}
-    \label{fig:batch-flow}
-\end{figure}
 
 \section{Why These Design Choices}
 

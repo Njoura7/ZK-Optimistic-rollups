@@ -102,10 +102,7 @@ The Optimistic path makes more efficient use of each L1 submission because its c
     \label{tab:batch-efficiency}
 \end{table}
 
-We define batch efficiency as the ratio of transactions processed to L1 submissions:
-\begin{equation}
-\text{Batch Efficiency} = \frac{\text{Transactions Batched}}{\text{L1 Submissions}}
-\end{equation}
+We define batch efficiency as the number of transactions batched divided by the number of L1 submissions.
 
 For $n$ transactions the ZK path submits $\lceil n/100 \rceil$ batches and the Optimistic path $\lceil n/200 \rceil$, so the latter makes approximately half as many L1 submissions for the same workload. This follows directly from the configuration, not from a measured performance difference. It illustrates the trade-off: the ZK path favours earlier submission (smaller batches), while the Optimistic path favours fewer on-chain transactions (larger batches).
 
@@ -247,19 +244,7 @@ Architecturally, the ZK model rests on the soundness of a proof system: a real v
 \subsection{Challenger Absence: Quantifying the Risk}
 \label{sec:challenger-absence}
 
-The most significant vulnerability in an Optimistic~Rollup is that no challenger submits a fraud proof before the window closes. If each of $n$ independent observers detects fraud with probability $p$, the probability that none of them challenges is:
-
-\begin{equation}
-P(\text{no challenge}) = (1 - p)^n
-\end{equation}
-
-With $p = 0.1$ and $n = 10$ observers, $P(\text{no challenge}) = (0.9)^{10} \approx 0.35$---a 35\% failure rate even with ten watchers. To bring this below a target threshold $\varepsilon$, the minimum observer count required is:
-
-\begin{equation}
-n \geq \frac{\ln \varepsilon}{\ln (1 - p)}
-\end{equation}
-
-For $p = 0.1$ and $\varepsilon = 0.01$, this gives $n \geq 44$~independent watchtower nodes. This is an illustration of the monitoring burden implied by the optimistic assumption, not a measurement of this testbed. A production ZK rollup has no corresponding watchtower requirement because a real validity proof rejects invalid state; the mock verifier here does not implement that guarantee.
+The most significant vulnerability in an Optimistic~Rollup is that no challenger submits a fraud proof before the window closes. Under an independent-observer model, if each of $n$ watchers detects fraud with probability $p$, the chance that none of them challenges is $(1-p)^n$. With $p = 0.1$ and $n = 10$, that gives about 35\%, a failure rate that remains even with ten watchers. To bring it below a target $\varepsilon$, the watcher count must satisfy $n \geq \ln \varepsilon / \ln(1-p)$; for $p = 0.1$ and $\varepsilon = 0.01$ this gives $n \geq 44$ independent nodes. This illustrates the monitoring burden implied by the optimistic assumption~\cite{sok-layer2}, not a measurement of this testbed. A production ZK rollup has no corresponding watchtower requirement because a real validity proof rejects invalid state; the mock verifier here does not implement that guarantee.
 
 \subsection{Behaviour Under Invalid State Proposals}
 \label{sec:invalid-state}
@@ -301,14 +286,7 @@ The per-submission gas costs are close (about 165,000 for ZK and about 171,000 f
 
 \subsection{Per-Transaction Cost}
 
-Amortising the per-submission cost over a full batch gives an indicative figure:
-
-\begin{equation}
-\text{Cost}_{\text{ZK}} \approx \frac{165{,}000}{100} \approx 1{,}650 \text{ gas/tx}, \quad
-\text{Cost}_{\text{Opt}} \approx \frac{171{,}000}{200} \approx 855 \text{ gas/tx}
-\end{equation}
-
-These figures assume full batches and follow from the configured thresholds, not from a measured workload. The Optimistic path is cheaper per transaction because it submits half as often; translating either figure into a dollar cost requires a real mainnet gas price, which Hardhat does not provide.
+Amortising the per-submission cost over a full batch gives about 1,650 gas per transaction for ZK (165,000 / 100) and about 855 for Optimistic (171,000 / 200). These figures assume full batches and follow from the configured thresholds, not from a measured workload. The Optimistic path is cheaper per transaction because it submits half as often; translating either figure into a dollar cost requires a real mainnet gas price, which Hardhat does not provide.
 
 \section{Adversarial Scenario Results}
 \label{sec:scenarios}

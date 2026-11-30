@@ -5,8 +5,8 @@ referenced files are present.
 
 | File | Status | Referenced in |
 |------|--------|---------------|
-| `architecture/system-architecture.png` | EXISTS | framework.tex (system architecture) |
-| `architecture/batch-flow.png` | EXISTS | framework.tex (batch flow) |
+| `architecture/system-architecture.png` | EXISTS | not used; the framework diagram is drawn in TikZ in framework.tex |
+| `architecture/batch-flow.png` | EXISTS | not used; the flow is described in prose in framework.tex |
 | `dashboards/flask-dashboard-overview.png` | EXISTS | evaluation.tex |
 | `dashboards/grafana-top-panels.png` | EXISTS | evaluation.tex |
 | `dashboards/grafana-bottom-panels.png` | EXISTS | evaluation.tex |
