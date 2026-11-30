@@ -254,14 +254,7 @@ Table~\ref{tab:test-coverage} maps each tier to the research questions it exerci
     \label{tab:test-coverage}
 \end{table}
 
-Figure~\ref{fig:test-results} shows the full test run output from the GitHub Actions CI log, confirming all 30 tests pass on a clean checkout. The Python suite covers 9 canonical commitment tests, 5 ZK unit tests, 5 Optimistic unit tests, 7 integration tests, and 4 adversarial tests. The sequencer, integration, and adversarial tiers need no Docker stack because web3 and the Prometheus client are mocked at import time; the commitment tier uses the pure helper. A separate Hardhat tier of 7 contract tests exercises the real Solidity escrow.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.95\textwidth]{tests.png}
-    \caption{CI test output}
-    \label{fig:test-results}
-\end{figure}
+The GitHub Actions log confirms that all 30 Python tests pass on a clean checkout: 9 canonical commitment tests, 5 ZK unit tests, 5 Optimistic unit tests, 7 integration tests, and 4 adversarial tests. Table~\ref{tab:test-coverage} gives these tier counts in readable form; the raw console capture is retained as \texttt{ths/images/tests.png} and is not used as measurement evidence. The sequencer, integration, and adversarial tiers need no Docker stack because web3 and the Prometheus client are mocked at import time; the commitment tier uses the pure helper. A separate Hardhat tier of 7 contract tests exercises the real Solidity escrow.
 
 \subsection{Running the Tests}
 
@@ -291,7 +284,7 @@ pytest tests/integration/ # 7 tests
 pytest tests/adversarial/ # 4 tests
 \end{verbatim}
 
-The expected result is 30 passing tests. The same suite runs automatically on every commit via GitHub Actions (\texttt{.github/workflows/ci.yml}).
+The expected result is 30 passing Python tests, matching Table~\ref{tab:test-coverage}. The same suite runs automatically on every commit via GitHub Actions (\texttt{.github/workflows/ci.yml}), together with the 7 Hardhat contract tests.
 
 \section{Extending the Framework}
 \label{sec:extending}

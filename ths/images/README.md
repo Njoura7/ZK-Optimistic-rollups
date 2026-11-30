@@ -12,7 +12,7 @@ referenced files are present.
 | `dashboards/grafana-bottom-panels.png` | EXISTS | evaluation.tex |
 | `dashboards/docker-containers.png` | EXISTS | appendix-deployment.tex |
 | `web3-demo/withdrawal-finality-demo.png` | EXISTS | implementation.tex |
-| `tests.png` | EXISTS | implementation.tex |
+| `tests.png` | EXISTS | not used in the thesis; retained as the raw CI capture, with tier counts in implementation.tex (`tab:test-coverage`) |
 | `implemented-repos.png` | EXISTS | relatedwork.tex |
 
 **Golden rule:** every screenshot is an *illustration* of the live demo, not
