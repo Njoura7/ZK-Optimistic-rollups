@@ -24,17 +24,17 @@ Two limitations are structural. The ZK proof in the framework is a mock proof ba
 
 \section{Future Work}
 
-Five extensions fit the same harness without changing its core question.
+The order below starts with the cheapest checks and ends with the heaviest.
 
-\textbf{Real proof cost.} Replace the mock with a Groth16 prover for one batch. The plan is in \texttt{docs/PATH\_B\_GROTH16.md}. This measures proof time, which this thesis leaves open.
+\textbf{Wallet harness first.} Replace the supplied MetaMask page with a script. It deposits, tries an early claim, waits for the rule, claims again, and checks balances and reverts. It needs no browser and can run in CI. This comes first because it removes a manual step from the demo.
 
-\textbf{A public chain.} Run the stack on Sepolia or Holesky. Block times and gas prices become real. That lets us ask a new question about wall-clock finality; it does not change the results reported here.
+\textbf{One rule outside rollups.} Add a plain batch poster that writes a commitment and marks it final in the same block. It reuses the same hooks: pending pool, batch call, L1 check, and metrics. That needs one new sequencer file and one small contract. A Validium variant can follow later if data availability becomes the question.
 
-\textbf{A new finality rule.} Add a path outside rollups, such as a Validium variant or a plain batch poster with no proof and no challenge. It must expose the same hooks: pending pool, batch call, L1 check, and metrics. The question stays small: which rule makes a batch final, and what does that rule cost?
+\textbf{Public chain after that.} Move the stack to Sepolia or Holesky once the local checks are stable. It needs test ETH from a faucet and a public RPC. Block times then vary, so we can ask about wall-clock finality. That is a new question, not a result of this thesis.
 
-\textbf{A wallet we can test.} Replace the supplied browser wallet demo with a scripted wallet. It deposits, tries an early claim, waits for the rule, claims again, and checks balances and reverts. It runs in CI without MetaMask.
+\textbf{Real proof last.} Replacing the mock with Groth16 costs the most. It needs a circuit, a proving key, and a machine with more memory. One batch is enough for a first number. The plan is in \texttt{docs/PATH\_B\_GROTH16.md}.
 
-\textbf{AI safety as a check.} The harness could support a PhD line of work on safe AI help in student code. Each suggestion gets three fields: source, test result, human decision. A university club could teach the same rule. Nothing enters the repo on wording alone.
+\textbf{AI safety, small and local.} We are starting an AI Safety Society at ELTE. BlueDot Impact courses give the reading group a clear order, and one founding member already holds the BlueDot certificate, so they can lead the first session. A club hackathon can use this harness as a task: write down where an AI suggestion came from, which test we ran, and whether we kept it. That needs reading time and one person to check the notes, not new hardware. It also gives a PhD application one small piece of work we can show.
 
 \section{Practical Relevance}
 
