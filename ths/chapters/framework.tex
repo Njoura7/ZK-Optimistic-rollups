@@ -38,23 +38,32 @@ Figure~\ref{fig:architecture} shows how these pieces connect.
     \centering
     \begin{tikzpicture}[
         component/.style={draw, rounded corners, align=center,
-            minimum width=3.0cm, minimum height=0.9cm, font=\footnotesize},
-        flow/.style={->, thick}
+            minimum width=3.4cm, minimum height=1.0cm, font=\footnotesize},
+        flow/.style={-{Stealth[length=2mm]}, thick},
+        group/.style={draw, dashed, rounded corners, inner sep=8pt}
     ]
-        \node[component] (driver) at (-6.0,1.5) {Scenario driver\\(Flask dashboard)};
-        \node[component] (zk) at (-2.8,3.0) {ZK sequencer\\port 5000};
-        \node[component] (opt) at (-2.8,0.0) {Optimistic sequencer\\port 5001};
-        \node[component] (l1) at (0.6,1.5) {Shared Hardhat L1\\ZKVerifier and OptimisticVerifier};
-        \node[component] (prom) at (0.6,-2.0) {Prometheus\\ports 9100 and 9101};
-        \node[component] (graf) at (4.2,-2.0) {Grafana};
+        % main flow
+        \node[component, minimum width=3.0cm] (driver) at (0,0) {Scenario driver\\(Flask dashboard)};
+        \node[component] (zk)  at (4.8,1.3)  {ZK sequencer\\port 5000};
+        \node[component] (opt) at (4.8,-1.3) {Optimistic sequencer\\port 5001};
+        \node[component] (l1)  at (9.6,0) {Shared Hardhat L1\\ZKVerifier and\\OptimisticVerifier};
+        \node[group, fit=(zk)(opt)] (seq) {};
 
-        \draw[flow] (driver.east) -- (zk.west);
-        \draw[flow] (driver.east) -- (opt.west);
-        \draw[flow] (zk.east) -- (l1.north);
-        \draw[flow] (opt.east) -- (l1.south);
-        \draw[flow] (zk.south) -- (prom.north west);
-        \draw[flow] (opt.south east) -- (prom.north east);
-        \draw[flow] (prom.east) -- (graf.west);
+        % monitoring
+        \node[component, minimum width=3.6cm] (prom) at (4.8,-4.2) {Prometheus\\ports 9100 and 9101};
+        \node[component, minimum width=3.0cm] (graf) at (9.6,-4.2) {Grafana};
+
+        % driver -> sequencers
+        \draw[flow] (driver.east) -- ++(0.7,0) |- (zk.west);
+        \draw[flow] (driver.east) -- ++(0.7,0) |- (opt.west);
+
+        % sequencers -> L1
+        \draw[flow] (zk.east)  -- ++(0.6,0) |- (l1.west);
+        \draw[flow] (opt.east) -- ++(0.6,0) |- (l1.west);
+
+        % monitoring
+        \draw[flow, dashed] (prom.north) -- node[right, font=\scriptsize] {scrapes metrics} (seq.south);
+        \draw[flow] (graf.west) -- node[above, font=\scriptsize] {queries} (prom.east);
     \end{tikzpicture}
     \caption{Framework components}
     \label{fig:architecture}
@@ -178,7 +187,7 @@ Table~\ref{tab:config-params} lists the framework parameters and their defaults.
     \footnotesize
     \setlength{\tabcolsep}{3pt}
     \renewcommand{\arraystretch}{1.08}
-    \begin{tabular}{@{}>{\raggedright\arraybackslash\ttfamily}p{4.9cm}|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{6.2cm}@{}}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash\ttfamily}p{4.3cm}|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{5.7cm}@{}}
         \hline
         \normalfont\textbf{Parameter} & \textbf{Default} & \textbf{Purpose} \\
         \hline
@@ -194,7 +203,7 @@ Table~\ref{tab:config-params} lists the framework parameters and their defaults.
         \hline
         OPT\_\allowbreak GAS\_\allowbreak LIMIT & 250\,000 & Gas limit for Optimistic submissions; raised from 150\,000 after measuring the Optimistic Commitment struct's storage cost \\
         \hline
-        L1\_\allowbreak RPC & \normalfont http://localhost:8545 & Layer~1 RPC endpoint \\
+        L1\_\allowbreak RPC & \normalfont\texttt{http://\allowbreak localhost:\allowbreak 8545} & Layer~1 RPC endpoint \\
         \hline
     \end{tabular}
     \caption{Framework parameters}
