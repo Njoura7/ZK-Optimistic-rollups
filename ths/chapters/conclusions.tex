@@ -24,20 +24,22 @@ Two limitations are structural. The ZK proof in the framework is a mock proof ba
 
 \section{Future Work}
 
-The order below starts with the cheapest checks and ends with the heaviest.
+The technical items below run from the cheapest check to the heaviest. The first two are small enough for one person to finish in a semester; the last two need more time or better hardware. The two AI safety items at the end can start at any time.
 
 \textbf{Wallet harness first.} Replace the supplied MetaMask page with a script. It deposits, tries an early claim, waits for the rule, claims again, and checks balances and reverts. It needs no browser and can run in CI. This comes first because it removes a manual step from the demo.
 
 \textbf{One rule outside rollups.} Add a plain batch poster that writes a commitment and marks it final in the same block. It reuses the same hooks: pending pool, batch call, L1 check, and metrics. That needs one new sequencer file and one small contract. A Validium variant can follow later if data availability becomes the question.
 
-\textbf{Public chain after that.} Move the stack to Sepolia or Holesky once the local checks are stable. It needs test ETH from a faucet and a public RPC. Block times then vary, so we can ask about wall-clock finality. That is a new question, not a result of this thesis.
+\textbf{Public chain after that.} Move the stack to Sepolia or Holesky once the local checks are stable. It needs test ETH from a faucet and a public RPC. Block times then vary, so wall-clock finality can be measured. That is a new question, not a result of this thesis.
 
 \textbf{Real proof last.} Replacing the mock with Groth16 costs the most. It needs a circuit, a proving key, and a machine with more memory. One batch is enough for a first number. The plan is in \texttt{docs/PATH\_B\_GROTH16.md}.
 
-\textbf{AI safety, small and local.} We are starting an AI Safety Society at ELTE. BlueDot Impact courses give the reading group a clear order, and one founding member already holds the BlueDot certificate, so they can lead the first session. A club hackathon can use this harness as a task: write down where an AI suggestion came from, which test we ran, and whether we kept it. That needs reading time and one person to check the notes, not new hardware. It also gives a PhD application one small piece of work we can show.
+\textbf{AI safety, in parallel.} An AI Safety Society is being started at ELTE, and the harness gives it a first practical task. The reading group can follow the BlueDot Impact course order, and the certificate one of us holds is enough to lead the first session. A club hackathon can then ask participants to log, for each AI suggestion, where it came from, which test was run, and whether it was kept. This needs reading time and one reviewer, not new hardware.
+
+\textbf{AI safety, as a research direction.} Both mechanisms in this thesis have a counterpart in checking AI outputs. A validity proof is like a verified model inference, and a fraud proof is like an oversight game in which a challenger narrows a disagreement to one step. The harness could compare these two ways of checking a claim when the claim is a model output instead of a state root. This is a longer project and could grow into a PhD topic. The society work above can run alongside it.
 
 \section{Practical Relevance}
 
-Withdrawal latency and bridge design are practical constraints on applications. The seven-day withdrawal window is not only a specification detail; it shapes which applications can be built on an optimistic rollup.
+Withdrawal latency and bridge design are practical constraints on applications. The seven-day withdrawal window of production optimistic rollups~\cite{arbitrum-original} is not only a specification detail. It decides which applications can be built on them.
 
-The framework does not resolve that constraint. It makes the trade-off explicit through an instrumented and reproducible setup.
+The framework does not remove this constraint. It makes the trade-off visible through an instrumented, reproducible setup, using a shortened challenge window in place of the production one.

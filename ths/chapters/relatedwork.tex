@@ -60,9 +60,7 @@ zkSync targets EVM compatibility with validity proofs~\cite{zksync-paper}. Stark
 
 The \texttt{ZKVerifier} contract in this framework follows the submission-plus-confirmation model from zkSync Era (see Figure~\ref{fig:impl-repos}): a \texttt{submit()} function that requires a proof object and a finalisation check gated on block confirmation count. The proof generation step in the ZK sequencer simplifies the zkSync design by replacing BN254 elliptic-curve pairings with a domain-separated keccak mock proof, so the evaluation does not require specialist hardware. Neither zkSync nor StarkNet publishes data on sequencer downtime or failure recovery, which is one of the gaps this thesis addresses.
 
-\subsection{OpenZeppelin Contracts}
-
-The \texttt{OptimisticVerifier} and \texttt{ZKVerifier} contracts follow the access-control and event-emission patterns established in the OpenZeppelin Contracts library~\cite{openzeppelin2024}. Specifically, ownable ownership checks on the \texttt{submit()} function and the use of indexed events for off-chain monitoring are taken directly from OpenZeppelin's standard patterns. Using an audited pattern rather than writing custom access control reduces the surface area for correctness errors in the framework's L1 layer.
+Both contracts borrow their submission and event patterns from the production systems above. They use indexed events for off-chain monitoring but do not import an external access-control library, and neither \texttt{submit()} function has an owner check. Access control is outside the comparison, because both sequencers submit directly to the same local Hardhat node.
 
 \section{Gap Analysis and Thesis Contribution}
 
