@@ -6,29 +6,28 @@
 
 \section{Overview}
 
-
-This chapter describes how the framework is built. Chapter~\ref{ch:framework} states what we measure and why. This chapter explains the implementation and its trade-offs.
+This chapter describes how the framework is built. Chapter~\ref{ch:framework} states what we measure and why; this chapter covers the implementation and its trade-offs.
 
 Three things had to work together:
 
 \begin{enumerate}
-    \item \textbf{Faithful architecture.} The ZK contract must require a proof at submission time and enforce a post-submission confirmation delay. The Optimistic contract must accept submissions without a proof and enforce a challenge window before finality.
+    \item \textbf{Faithful architecture.} The ZK contract requires a proof at submission and a confirmation delay afterwards. The Optimistic contract accepts a submission with no proof and enforces a challenge window before finality.
 
-    \item \textbf{Shared Layer~1.} Both sequencers operate against the same Hardhat node simultaneously. This eliminates timing and block-production differences as confounds.
+    \item \textbf{Shared Layer~1.} Both sequencers run against the same Hardhat node at the same time, so timing and block production cannot explain a difference.
 
-    \item \textbf{Instrumented measurement.} Every state transition records a timestamp and outcome so we can analyse the data later.
+    \item \textbf{Instrumented measurement.} Each state transition records a timestamp and an outcome for later analysis.
 \end{enumerate}
 
-The implementation has three layers: Layer~1 smart contracts (finality rules), Layer~2 sequencer processes (batching and submission), and a metrics stack (Prometheus and Grafana). Where the framework simplifies production behaviour, we explain why and what that means for the results.
+The implementation has three layers: Layer~1 contracts (finality rules), Layer~2 sequencers (batching and submission), and the metrics stack (Prometheus and Grafana). Where we simplify production behaviour, we say why and what it means for the results.
 
 \section{Layer~1: Smart Contract Design}
 \label{sec:l1-design}
 
-Both contracts follow patterns established in production systems. The \texttt{ZKVerifier} draws on the Groth16 verification structure from Scroll (Chapter~\ref{ch:relatedwork}, Section~\ref{sec:zk-production}). The \texttt{OptimisticVerifier} draws on the multi-state finality model from Optimism Bedrock described in Chapter~\ref{ch:relatedwork}.
+Both contracts follow patterns from production systems. \texttt{ZKVerifier} follows the Groth16 verification structure from Scroll (Chapter~\ref{ch:relatedwork}, Section~\ref{sec:zk-production}). \texttt{OptimisticVerifier} follows the multi-state finality model from Optimism Bedrock, also described in Chapter~\ref{ch:relatedwork}.
 
 \subsection{Core Design Difference: Commitment Structures}
 
-The essential architectural difference between the two approaches manifests in the data each contract stores. For ZK, a commitment is final once its proof has been verified and a confirmation delay has elapsed. For Optimistic, a commitment enters a challenge period and becomes final only after that period expires without a successful dispute. Table~\ref{tab:contract-diffs} summarises the data structures that implement this difference. The Optimistic struct occupies nine storage slots against six for ZK, which contributes to the higher per-submission gas in Chapter~\ref{ch:evaluation}.
+The difference between the two designs shows in the data each contract stores. A ZK commitment is final once its proof is verified and a confirmation delay has passed. An Optimistic commitment enters a challenge period and becomes final only if that period ends without a successful dispute. Table~\ref{tab:contract-diffs} shows the two structures. The Optimistic struct takes nine storage slots against six for ZK, which contributes to its higher per-submission gas in Chapter~\ref{ch:evaluation}.
 
 \begin{table}[htbp]
     \centering
@@ -63,58 +62,58 @@ The essential architectural difference between the two approaches manifests in t
 
 The \texttt{batchSize} fields are ABI placeholders in this prototype, not measured transaction counts.
 
-A terminology note applies throughout this thesis: the field named \texttt{stateRoot} in both contracts holds the canonical keccak256 binary Merkle batch commitment over ABI-encoded \texttt{(from,to,value)} tuples, not a post-execution state trie root. We use ``batch commitment'' for this value and reserve ``state root'' for the general concept in related work.
+In both contracts the field named \texttt{stateRoot} holds the canonical keccak256 binary Merkle batch commitment over ABI-encoded \texttt{(from,to,value)} tuples, not a post-execution state trie root. We call this value the batch commitment and keep ``state root'' for the general concept in related work.
 
 \subsection{ZKVerifier Contract}
 
-The \texttt{ZKVerifier} contract is the on-chain anchor for the ZK~Rollup path. It accepts proofs submitted by the sequencer and enforces a finality delay before commitments are treated as final. The contract implements two core functions:
+\texttt{ZKVerifier} is the on-chain anchor for the ZK path. It accepts the sequencer's proof and holds the commitment until the confirmation delay passes. It has two core functions:
 
 \begin{enumerate}
-    \item \texttt{submit(bytes32 stateRoot, bytes calldata proof)} — Records a state commitment and its accompanying proof. In this framework, proof verification is mocked: the function checks that a proof is provided but does not execute the full BN254 pairing computation that a production Groth16 verifier would perform. (Production Scroll~\cite{scroll2023} implements the pairing check; we simplify to preserve experimental iteration speed.)
+    \item \texttt{submit(bytes32 stateRoot, bytes calldata proof)} records the commitment and its proof. Verification is mocked: the function checks that a proof is present but does not run the full BN254 pairing check of a production Groth16 verifier. Production Scroll~\cite{scroll2023} does the pairing check; we skip it to keep test runs fast.
 
-    \item \texttt{isFinalized(uint256 id)} — Returns true if the commitment has been recorded for at least five additional Layer~1 blocks. This simulates the confirmation delay before a commitment is treated as final.
+    \item \texttt{isFinalized(uint256 id)} returns true once the commitment has been recorded for at least five more Layer~1 blocks. This models the confirmation delay before a commitment becomes irreversible.
 \end{enumerate}
 
-The rationale for each design choice is as follows:
+Why each choice:
 
-\textbf{Proof verification simplification}: Full BN254 pairing verification uses elliptic-curve pairings~\cite{groth2016size}. For this framework, we preserve the architectural semantics (proof is required at submission, no challenge window needed) without that cost. The sequencer still generates a mock proof; the contract still accepts and records it; the only simplification is the verification check itself.
+\textbf{Proof simplification}: Full BN254 verification uses elliptic-curve pairings~\cite{groth2016size}. We keep the architecture (proof required at submission, no challenge window) without that cost. The sequencer still builds a mock proof and the contract still stores it; only the verification check is simplified.
 
-\textbf{Five-block finality}: We use five additional Layer~1 blocks in this framework to keep experimental runs short while preserving a block-based confirmation delay. This is a testbed rule, not a production timing estimate; the evaluation treats the production ZK delay as an assumption. We do not simulate Layer~1 reorganisations.
+\textbf{Five-block finality}: We use five blocks to keep runs short while keeping a block-based delay. This is a testbed rule, not a production timing estimate; the evaluation treats the production ZK delay as an assumption. We do not simulate Layer~1 reorganisations.
 
-\textbf{State structure}: The contract stores a \texttt{Commitment} struct per batch, containing the batch commitment, inclusion block, verification flag, proof hash, batch size, and timestamp. Events are emitted on every submission, allowing the sequencer and dashboard to track finality propagation without polling.
+\textbf{State structure}: Each batch gets a \texttt{Commitment} struct with the batch commitment, inclusion block, verification flag, proof hash, batch size, and timestamp. An event on every submission lets the sequencer and dashboard follow finality without polling.
 
 The full contract implementation is available in the framework repository at \texttt{l1/contracts/ZKVerifier.sol}.
 
 \subsection{OptimisticVerifier Contract}
 
-The \texttt{OptimisticVerifier} contract implements the fraud-proof challenge model that defines Optimistic~Rollups. It is drawn from patterns in Optimism Bedrock~\cite{optimism2023bedrock} and Arbitrum Nitro~\cite{nitro2023}. The contract implements four core functions:
+\texttt{OptimisticVerifier} implements the fraud-proof challenge model of Optimistic rollups, following Optimism Bedrock~\cite{optimism2023bedrock} and Arbitrum Nitro~\cite{nitro2023}. It has four core functions:
 
 \begin{enumerate}
-    \item \texttt{submit(bytes32 stateRoot)} — Records a state commitment without a proof and opens a challenge window. The window deadline is computed as current block number plus \texttt{CHALLENGE\_PERIOD} (10 blocks in this framework).
+    \item \texttt{submit(bytes32 stateRoot)} records a commitment with no proof and opens a challenge window. The deadline is the current block plus \texttt{CHALLENGE\_PERIOD} (10 blocks here).
 
-    \item \texttt{challenge(uint256 id)} — Allows any observer to dispute a commitment within the challenge window. The contract records that a challenge has been filed; in this framework, the challenge permanently invalidates the commitment. (Production systems implement an interactive dispute game to determine if the challenge is valid; we simplify to a binary outcome.)
+    \item \texttt{challenge(uint256 id)} lets any observer dispute a commitment inside the window. The contract records the challenge, and here the challenge permanently invalidates the commitment. Production systems run an interactive dispute game; we reduce it to a binary outcome.
 
-    \item \texttt{finalize(uint256 id)} — Makes explicit on-chain that a commitment has survived its challenge period without dispute. After calling this function, the commitment is marked \texttt{finalized}.
+    \item \texttt{finalize(uint256 id)} marks a commitment \texttt{finalized} after its window ends without a dispute.
 
-    \item \texttt{isFinalized(uint256 id)} — Returns true if the commitment is explicitly finalised OR if the challenge period has expired without a dispute. This dual path ensures that finality is recognised whether or not anyone calls the explicit \texttt{finalize()} function.
+    \item \texttt{isFinalized(uint256 id)} returns true if the commitment was finalised or if its window expired without a dispute. This covers both paths, so finality does not depend on anyone calling \texttt{finalize()}.
 \end{enumerate}
 
-\textbf{Challenge period duration}: We set the challenge period to 10 L1 blocks. Production systems use 7 days~\cite{arbitrum-original}; the compressed window is necessary for experimental tractability while preserving the architectural semantics. Hardhat mines only on transactions, so the window has no fixed wall-clock duration; any test scenario can be executed and analysed in seconds rather than days.
+\textbf{Challenge period}: We use 10 L1 blocks against 7 days in production~\cite{arbitrum-original}. The shorter window keeps experiments tractable without changing the architecture. Hardhat mines only on transactions, so the window has no fixed wall-clock length; a scenario runs in seconds instead of days.
 
-\textbf{Dispute resolution}: In production Arbitrum and Optimism, a valid fraud proof requires an interactive bisection game followed by on-chain re-execution of a single VM step. Here, we record a dispute but do not re-execute; the challenge simply invalidates the root. This simplification removes the largest source of complexity while preserving the core property: incorrect state roots can be challenged and prevented from reaching finality.
+\textbf{Dispute resolution}: In production a valid fraud proof needs a bisection game and on-chain re-execution of one VM step. Here we record the dispute and invalidate the root without re-execution. This removes the main source of complexity and keeps the key property: an incorrect root can be challenged before finality.
 
-\textbf{Finality model}: The four-state model (\texttt{PENDING}, \texttt{SOFT\_FINAL}, \texttt{HARD\_FINAL}, \texttt{CHALLENGED}) inherited from Optimism Bedrock allows the dashboard and test suite to distinguish finality stages. This is essential for the comparative analysis in Chapter~\ref{ch:evaluation}: a commitment is soft-final while the challenge window is open and hard-final once the window closes without a challenge or after explicit finalisation.
+\textbf{Finality model}: The four states (\texttt{PENDING}, \texttt{SOFT\_FINAL}, \texttt{HARD\_FINAL}, \texttt{CHALLENGED}) come from Optimism Bedrock and let the dashboard and tests tell finality stages apart. This matters in Chapter~\ref{ch:evaluation}: a commitment is soft-final while its window is open and hard-final once the window closes without a challenge or after explicit finalisation.
 
 The full contract implementation is available in the framework repository at \texttt{l1/contracts/OptimisticVerifier.sol}.
 
 \section{Layer~2: Sequencer Processes}
 \label{sec:l2-design}
 
-Both sequencers implement the same high-level logic: maintain a pending transaction pool, periodically create batches, compute commitments, and submit to Layer~1. Both derive the batch commitment from ABI-encoded \texttt{(from,to,value)} tuples through the same helper, so the commitment representation is identical across paths. The difference is that the ZK sequencer additionally computes a domain-separated mock proof and submits it with the commitment, while the Optimistic sequencer submits the commitment alone. This difference, together with the batch thresholds, drives the downstream design choices.
+Both sequencers follow the same logic: keep a pending pool, build batches on a timer, compute the commitment, and submit to Layer~1. Both build the commitment from ABI-encoded \texttt{(from,to,value)} tuples through the same helper, so the value is identical on both paths. The ZK sequencer also builds a domain-separated mock proof and submits it with the commitment; the Optimistic sequencer submits the commitment alone. That difference, plus the batch thresholds, drives the rest of the design.
 
 \subsection{Architectural Difference: Proof vs. No Proof}
 
-The sequencers are implemented as independent Python processes using Flask~\cite{flask2024} for HTTP and web3.py~\cite{web3py2024} for Layer~1 interaction. Table~\ref{tab:sequencer-comparison} summarises how the two differ in the commitment step. The gas values come from a local Hardhat node and are not Ethereum mainnet cost estimates.
+Each sequencer is an independent Python process using Flask~\cite{flask2024} for HTTP and web3.py~\cite{web3py2024} for Layer~1. Table~\ref{tab:sequencer-comparison} compares the commitment step. The gas values come from the local Hardhat node and are not mainnet estimates.
 
 \begin{table}[htbp]
     \centering
@@ -141,50 +140,50 @@ The sequencers are implemented as independent Python processes using Flask~\cite
     \label{tab:sequencer-comparison}
 \end{table}
 
-\textbf{Rationale for these differences}: The Optimistic model does not require proof generation at submission time, so the sequencer can afford larger batches and longer polling intervals. Batches of 200 transactions amortise the fixed gas cost of Layer~1 submission more effectively than 100-transaction batches. The longer polling interval (8 seconds vs. 5 seconds) reflects lower latency pressure: the Optimistic model's challenge window determines finality time, not submission latency.
+\textbf{Why these differences}: Optimistic needs no proof at submission, so it can use larger batches and a longer polling interval. A 200-transaction batch spreads the fixed Layer~1 cost better than a 100-transaction batch. The 8-second interval reflects lower latency pressure: in the Optimistic model the challenge window sets finality, not submission latency.
 
-Conversely, the ZK path additionally computes a domain-separated mock proof, so the demo uses smaller batches and shorter polling intervals on that side. The choice of 100 transactions per batch and 5-second polling follows the mock-proof design: batch commitment computation is a few milliseconds (see Section~\ref{sec:proof}). No wall-clock finality is implied, because Hardhat mines only on transactions; the two thresholds are a design-level comparison, not a measured throughput optimum.
+The ZK path adds a mock proof, so the demo uses smaller batches and a shorter interval there. The commitment takes a few milliseconds per batch (Section~\ref{sec:proof}). Nothing here implies wall-clock finality, because Hardhat mines only on transactions. The two thresholds are a design comparison, not a measured throughput optimum.
 
-The gas allocations reflect the difference in Layer~1 contract work. Measured values are $\sim$165,000 for ZK and $\sim$171,000 for Optimistic per submission. The Optimistic struct occupies nine storage slots against six for ZK, which explains the higher receipt gas; we do not derive a fixed \texttt{SSTORE} cost because several fields are zero on first submission. The two paths submit at different frequencies because of their batch thresholds (100 versus 200 transactions); no multi-batch total gas figure is reported here because no raw artefact supports one---see Section~\ref{sec:gas} for the per-submission measurements.
+The gas difference reflects the contract work. Measured values are about 165,000 for ZK and 171,000 for Optimistic per submission. The Optimistic struct takes nine storage slots against six for ZK, which explains the higher receipt gas. We do not derive a fixed \texttt{SSTORE} cost because several fields are zero on first submission. The paths submit at different frequencies because their thresholds differ (100 against 200 transactions), so we report no multi-batch total gas figure; Section~\ref{sec:gas} gives the per-submission measurements.
 
 \subsection{Sequencer Implementation Structure}
 
-Both sequencers follow the same four-step structure:
+Both sequencers follow four steps:
 
 \begin{enumerate}
-    \item \texttt{add\_tx(tx)}: Accept a transaction via HTTP POST and append it to the pending pool.
-    \item \texttt{periodic\_batch()}: Background thread that wakes up every N seconds; if the pool has reached the batch threshold, call \texttt{\_batch()}.
-    \item \texttt{\_batch()}: Compute the batch commitment (and the mock proof, if ZK), then submit to Layer~1. Both sequencers use the same contract-loading strategy: each calls \texttt{\_init\_contract()} once and caches the handle as \texttt{self.contract}. If deployment was not ready at startup, \texttt{\_batch()} retries the initialisation on the next batch instead of dropping it permanently. This lets both paths tolerate a slow deployment without a fixed wall-clock wait.
-    \item \texttt{calculate\_tps()}: Background thread that updates the throughput gauge periodically.
+    \item \texttt{add\_tx(tx)}: accept a transaction over HTTP POST and append it to the pending pool.
+    \item \texttt{periodic\_batch()}: a background thread that wakes every N seconds and calls \texttt{\_batch()} when the pool has reached the threshold.
+    \item \texttt{\_batch()}: build the commitment (and the mock proof for ZK), then submit to Layer~1. Both sequencers call \texttt{\_init\_contract()} once and cache the handle as \texttt{self.contract}. If deployment was not ready at startup, \texttt{\_batch()} retries on the next batch instead of dropping it, so neither path needs a fixed wall-clock wait.
+    \item \texttt{calculate\_tps()}: a background thread that updates the throughput gauge.
 \end{enumerate}
 
-The Flask HTTP API exposes three endpoints:
+The Flask API exposes three endpoints:
 \begin{itemize}
-    \item \texttt{POST /tx} — Accept a transaction (returns 202 Accepted immediately)
-    \item \texttt{GET /metrics} — Return current transaction/batch counts and throughput
-    \item \texttt{GET /health} — Return liveness status (Optimistic sequencer only)
+    \item \texttt{POST /tx}: accept a transaction and return 202 Accepted at once.
+    \item \texttt{GET /metrics}: return the current counts and throughput.
+    \item \texttt{GET /health}: return liveness (Optimistic only).
 \end{itemize}
 
-Both sequencers export Prometheus metrics on dedicated ports (9100 for ZK, 9101 for Optimistic), enabling the monitoring stack to observe L1 submission latency and proof generation time.
+Both sequencers export Prometheus metrics on their own ports (9100 for ZK, 9101 for Optimistic), so the stack can observe L1 submission latency and proof generation time.
 
-\textbf{Implementation simplification}: In production systems, the sequencer also performs state execution (applying transactions to a state tree, updating storage, etc.). This framework omits that step and uses deterministic keccak256 Merkle batch commitments over ABI-encoded \texttt{(from,to,value)} tuples (not post-execution state trie roots). This simplification allows the framework to run on modest hardware while preserving the key architectural difference: ZK requires a mock proof at every submission, while Optimistic does not. The comparative analysis in Chapter~\ref{ch:evaluation} is limited to the reported questions: finality rules, L1 submission latency, commitment and mock proof timings, and crash loss. We make no architectural throughput claim.
+\textbf{Simplification}: A production sequencer also executes state: it applies transactions to a state tree and updates storage. We skip that step and use deterministic keccak256 Merkle batch commitments over ABI-encoded \texttt{(from,to,value)} tuples, not post-execution state trie roots. This keeps the framework runnable on modest hardware and preserves the key difference: ZK needs a mock proof at every submission, Optimistic does not. Chapter~\ref{ch:evaluation} covers only the reported questions: finality rules, L1 submission latency, commitment and mock proof timings, and crash loss. We make no architectural throughput claim.
 
 Both sequencer implementations are available in the framework repository: \texttt{l2-zk/sequencer.py} and \texttt{l2-optimistic/sequencer.py}.
 
 \section{Web Dashboard and Metrics Infrastructure}
 \label{sec:metrics-design}
 
-The framework includes a Flask~\cite{flask2024}-based web dashboard that aggregates real-time metrics from both sequencers and exposes HTTP endpoints for test automation. The dashboard runs on port~3000 and provides:
+The Flask~\cite{flask2024} dashboard collects live metrics from both sequencers and exposes HTTP endpoints for test automation. It runs on port~3000 and shows:
 
 \begin{itemize}
-    \item \textbf{Real-time status}: Current transaction count, batch count, and throughput for each sequencer, fetched from the two \texttt{/metrics} endpoints.
-    \item \textbf{Scenario buttons}: Controls that inject the three load scenarios by posting transactions directly to each sequencer's \texttt{/tx} endpoint.
-    \item \textbf{Design-level comparison}: A table of architectural properties, marked in the interface as not evidence.
+    \item \textbf{Real-time status}: transaction count, batch count, and throughput for each sequencer, read from the two \texttt{/metrics} endpoints.
+    \item \textbf{Scenario buttons}: controls that send the three load scenarios to each sequencer's \texttt{/tx} endpoint.
+    \item \textbf{Design-level comparison}: a table of architectural properties, marked in the interface as not evidence.
 \end{itemize}
 
-The dashboard during a live evaluation run is shown in Chapter~\ref{ch:evaluation} (Figure~\ref{fig:flask-dashboard}), where the transaction counts and batch totals it displays are discussed alongside the measurements they represent.
+Chapter~\ref{ch:evaluation} (Figure~\ref{fig:flask-dashboard}) shows the dashboard during a run, with its counts discussed next to the measurements they represent.
 
-Underlying the dashboard is a Prometheus~\cite{prometheus2024} metrics collection layer. Each sequencer exports metrics to a dedicated HTTP endpoint (ports 9100 and 9101) that Prometheus scrapes every five seconds. Table~\ref{tab:metrics-exported} lists the metrics collected.
+Behind the dashboard, Prometheus~\cite{prometheus2024} scrapes each sequencer's endpoint (ports 9100 and 9101) every five seconds. Table~\ref{tab:metrics-exported} lists the metrics collected.
 
 \begin{table}[htbp]
     \centering
@@ -212,22 +211,22 @@ Underlying the dashboard is a Prometheus~\cite{prometheus2024} metrics collectio
     \label{tab:metrics-exported}
 \end{table}
 
-\textbf{Instrumentation scope}: The L1 submission histogram records the time from transaction send to receipt, not protocol finality. It supports the L1 submission part of RQ1. The proof generation histogram records the canonical commitment and the mock proof together in seconds. The pending transaction gauge shows how the batch thresholds hold transactions before submission. We use these signals to check that the implementation follows the rules described earlier, not to compare architectural throughput.
+\textbf{Instrumentation scope}: The L1 submission histogram records the time from transaction send to receipt, not protocol finality, and supports the L1 submission part of RQ1. The proof generation histogram records the commitment and mock proof together in seconds. The pending transaction gauge shows how many transactions the threshold holds back before submission. We use these signals to check that the implementation follows the rules, not to compare architectural throughput.
 
-Grafana~\cite{grafana2024} connects to the Prometheus datasource and renders pre-configured dashboards when the Docker Compose~\cite{compose2024} stack starts. The same dashboards load with the stack. The dashboard panels produced by this stack are shown in Chapter~\ref{ch:evaluation} (Figures~\ref{fig:grafana-comparison} and~\ref{fig:throughput-comparison}), where the corresponding counters are discussed alongside the reported results.
+Grafana~\cite{grafana2024} reads the Prometheus datasource and loads pre-configured dashboards when the Docker Compose~\cite{compose2024} stack starts. Chapter~\ref{ch:evaluation} (Figures~\ref{fig:grafana-comparison} and~\ref{fig:throughput-comparison}) shows the panels next to the results.
 
 \section{Validation Through Automated Tests}
 \label{sec:tests}
 
-The framework includes 30 automated tests distributed across three tiers. The sequencer, integration, and adversarial tests inject mock objects for web3 and the Prometheus client at import time; the commitment tests exercise the pure helper directly. None requires a Hardhat node or running Docker stack, so the suite can execute in continuous integration without the startup cost of the full service.
+The framework has 30 automated tests in three tiers. The sequencer, integration, and adversarial tests replace web3 and the Prometheus client with mocks at import time; the commitment tests call the pure helper. None needs a Hardhat node or a running Docker stack, so the suite runs in continuous integration without the startup cost.
 
 \subsection{Test Structure}
 
-\textbf{Unit tests} cover nineteen cases: nine canonical-commitment tests plus five for each sequencer. Each sequencer test instantiates a fresh object so that metric state accumulated in one test does not carry into the next. The commitment tests verify the golden vector, determinism, order independence, odd/empty batches, explicit ABI field order, Merkle inclusion with tamper rejection, and proof domain separation. The ZK unit tests check that the batch threshold fires at exactly 100 transactions and that the commitment step produces a 32-byte batch commitment and a non-empty mock proof. Two further checks cover the TPS calculation from a known transaction count and elapsed time, and an RPC failure during Layer~1 submission that leaves the batch counter at zero. The Optimistic unit tests apply the same categories of check at the 200-transaction threshold—confirming the absence of a proof step, that the finality timestamp is recorded, and that the HTTP metrics endpoint returns the required fields.
+\textbf{Unit tests} cover nineteen cases: nine canonical-commitment tests and five per sequencer. Each sequencer test creates a fresh object so metric state does not carry over. The commitment tests check the golden vector, determinism, order independence, odd and empty batches, ABI field order, Merkle inclusion with tamper rejection, and proof domain separation. The ZK tests check that the threshold fires at exactly 100 transactions and that the commitment step returns a 32-byte commitment and a non-empty mock proof. Two more checks cover the TPS calculation from a known count and elapsed time, and an RPC failure during submission that leaves the batch counter at zero. The Optimistic tests repeat these categories at the 200-transaction threshold and check that there is no proof step, that the finality timestamp is recorded, and that the metrics endpoint returns the required fields.
 
-\textbf{Integration tests} cover seven scenarios and load both sequencer classes in the same test process using distinct module aliases to prevent name conflicts. The tests verify that 200 transactions submitted to each sequencer produce two ZK batches and one Optimistic batch, and that the pipeline from submission to mock Layer~1 receipt increments the correct counters. They also check that both paths compute the same keccak256 Merkle commitment while only the ZK path adds the domain-separated mock proof step. A larger run of 500 transactions produces five ZK batches and two Optimistic batches, with 100 transactions left pending. Both metrics endpoints expose the same core fields.
+\textbf{Integration tests} cover seven scenarios and load both sequencer classes in one process under different module aliases to avoid name clashes. They check that 200 transactions per sequencer produce two ZK batches and one Optimistic batch, and that the path from submission to mock Layer~1 receipt moves the right counters. They also check that both paths build the same keccak256 Merkle commitment and that only the ZK path adds the mock proof. A 500-transaction run gives five ZK batches and two Optimistic batches with 100 transactions still pending. Both metrics endpoints expose the same core fields.
 
-\textbf{Adversarial tests} cover four failure scenarios. One injects a \texttt{RuntimeError} at the moment the batch threshold fires and verifies that a replacement sequencer starts with clean state. A second applies the same crash scenario to the Optimistic sequencer at its larger threshold. A third introduces a 1.5-second delay inside \texttt{\_batch()} to model Layer~1 inclusion latency and confirms that all transaction counts remain accurate despite the blocking call. A fourth configures the ZK contract mock to reject finalisation for a malicious state root and confirms that the Optimistic challenge window shows blocks remaining before finality.
+\textbf{Adversarial tests} cover four failure scenarios. One raises a \texttt{RuntimeError} when the threshold fires and checks that a replacement sequencer starts with clean state. A second does the same for the Optimistic sequencer at its larger threshold. A third adds a 1.5-second delay inside \texttt{\_batch()} to model Layer~1 inclusion latency and checks that the counts stay accurate. A fourth makes the ZK mock reject a malicious root and checks that the Optimistic window reports the blocks remaining before finality.
 
 Table~\ref{tab:test-coverage} maps each tier to the research questions it exercises.
 
@@ -254,27 +253,27 @@ Table~\ref{tab:test-coverage} maps each tier to the research questions it exerci
     \label{tab:test-coverage}
 \end{table}
 
-The GitHub Actions log confirms that all 30 Python tests pass on a clean checkout: 9 canonical commitment tests, 5 ZK unit tests, 5 Optimistic unit tests, 7 integration tests, and 4 adversarial tests. Table~\ref{tab:test-coverage} gives these tier counts in readable form; the raw console capture is retained as \texttt{ths/images/tests.png} and is not used as measurement evidence. The sequencer, integration, and adversarial tiers need no Docker stack because web3 and the Prometheus client are mocked at import time; the commitment tier uses the pure helper. A separate Hardhat tier of 7 contract tests exercises the real Solidity escrow.
+The GitHub Actions log shows all 30 Python tests pass on a clean checkout: 9 commitment, 5 ZK, 5 Optimistic, 7 integration, and 4 adversarial. Table~\ref{tab:test-coverage} gives the same tier counts in readable form; the console capture is kept as \texttt{ths/images/tests.png} and is not used as measurement evidence. The sequencer, integration, and adversarial tiers need no Docker stack because web3 and the Prometheus client are mocked. A separate Hardhat tier of 7 contract tests exercises the real Solidity escrow.
 
 \subsection{Running the Tests}
 
-The test suite needs no running Docker stack, no Hardhat node, and no Ethereum connection; the sequencer tiers mock web3 and the Prometheus client, and the commitment tier uses the pure helper. The fastest way to run it is directly from the project root with six lightweight packages:
+The suite needs no Docker stack, Hardhat node, or Ethereum connection; the sequencer tiers mock web3 and the Prometheus client, and the commitment tier uses the pure helper. Run it from the project root with six lightweight packages:
 
 \begin{verbatim}
 pip install -r requirements-test.txt
 pytest tests/ -v --tb=short
 \end{verbatim}
 
-\texttt{requirements-test.txt} lists \texttt{flask}, \texttt{flask-cors}, \texttt{pytest}, \texttt{pytest-mock}, \texttt{eth-abi}, and \texttt{eth-utils}. The first four support the tests and the sequencer HTTP layer; the last two are dependencies of the canonical commitment helper. \texttt{web3} and \texttt{prometheus-client} are replaced by \texttt{MagicMock} at import time and do not need to be installed. The full \texttt{requirements.txt} is only needed to run the live application stack.
+\texttt{requirements-test.txt} lists \texttt{flask}, \texttt{flask-cors}, \texttt{pytest}, \texttt{pytest-mock}, \texttt{eth-abi}, and \texttt{eth-utils}. The first four support the tests and the sequencer HTTP layer; the last two are dependencies of the commitment helper. \texttt{web3} and \texttt{prometheus-client} are replaced by \texttt{MagicMock} at import time, so they are not needed. The full \texttt{requirements.txt} is only for the live stack.
 
-The same suite can also be executed inside Docker to verify the container build. Two separate commands are required: the first rebuilds the image so that any recent code change is included; the second runs the suite:
+The suite also runs inside Docker to check the container build. One command rebuilds the image, the other runs the suite:
 
 \begin{verbatim}
 docker compose build
 docker compose --profile test run --rm test-runner
 \end{verbatim}
 
-Running \texttt{docker compose build} before each test session is necessary because Docker caches layers from the previous build. The \texttt{test-runner} service shares the image produced by \texttt{docker compose build}, so a single build step covers both. Skipping it means the container runs an older copy of the source files. The \texttt{test-runner} service already contains the full pytest invocation in its \texttt{command} field; no additional arguments are needed after the second command.
+The build comes first because Docker caches layers from the previous build. The \texttt{test-runner} service shares the image from that build, so one build covers both. Skipping it runs an older copy of the source. The \texttt{test-runner} command already contains the full pytest call, so no extra arguments are needed.
 
 Individual tiers can be targeted by path:
 
@@ -284,31 +283,29 @@ pytest tests/integration/ # 7 tests
 pytest tests/adversarial/ # 4 tests
 \end{verbatim}
 
-The expected result is 30 passing Python tests, matching Table~\ref{tab:test-coverage}. The same suite runs automatically on every commit via GitHub Actions (\texttt{.github/workflows/ci.yml}), together with the 7 Hardhat contract tests.
+The expected result is 30 passing Python tests, matching Table~\ref{tab:test-coverage}. GitHub Actions runs the same suite on every commit (\texttt{.github/workflows/ci.yml}), together with the 7 Hardhat contract tests.
 
 \section{Extending the Framework}
 \label{sec:extending}
 
-Adding a third sequencer type requires five concrete changes. No existing sequencer code or contract needs to be modified.
+A third sequencer type needs five changes. No existing sequencer or contract has to change.
 
-\textbf{1. Write a new sequencer class.} Copy \texttt{l2-zk/sequencer.py} or \texttt{l2-optimistic/sequencer.py} as a starting point. Three things must be implemented: an HTTP endpoint at \texttt{/tx} that appends incoming transactions to a pending list; a \texttt{\_batch()} method that assembles a commitment and calls the new L1 contract; and a Prometheus metrics export on a new port (9102, 9103, \ldots). The batch loop, Flask setup, and metric registration are boilerplate that can be copied verbatim.
+\textbf{1. Write a new sequencer class.} Start from \texttt{l2-zk/sequencer.py} or \texttt{l2-optimistic/sequencer.py}. Three parts are required: an HTTP \texttt{/tx} endpoint that appends to a pending list; a \texttt{\_batch()} method that builds the commitment and calls the new Layer~1 contract; and a Prometheus export on a new port (9102, 9103, \ldots). The batch loop, Flask setup, and metric registration can be copied as they are.
 
-\textbf{2. Deploy a new Solidity contract.} The contract must expose two functions: \texttt{submit(bytes32 stateRoot, \ldots)} for the sequencer to post a commitment, and \texttt{isFinalized(uint256 id)} for the test suite to query finality. The finality rule inside those functions is where the new architecture lives---proof check, time lock, validity window, or any combination. Deploy it alongside \texttt{ZKVerifier} and \texttt{OptimisticVerifier} by adding it to the Hardhat deployment script in \texttt{l1/scripts/deploy.js}.
+\textbf{2. Deploy a new Solidity contract.} It needs two functions: \texttt{submit(bytes32 stateRoot, \ldots)} for the sequencer, and \texttt{isFinalized(uint256 id)} for the tests. The finality rule lives inside those functions, whether that is a proof check, a time lock, a validity window, or a mix. Add it next to \texttt{ZKVerifier} and \texttt{OptimisticVerifier} in the Hardhat deploy script at \texttt{l1/scripts/deploy.js}.
 
-\textbf{3. Add a service block to \texttt{docker-compose.yml}.} Point it at the new sequencer directory, expose its ports, and set \texttt{L1\_RPC=http://localhost:8545} so it joins the shared Hardhat instance. Prometheus then needs the new target in its scrape config, and Grafana needs panels that query the new metric names.
+\textbf{3. Add a service to \texttt{docker-compose.yml}.} Point it at the new sequencer directory, expose its ports, and set \texttt{L1\_RPC=http://localhost:8545} so it joins the shared Hardhat instance. Prometheus then needs the new target in its scrape config, and Grafana needs panels for the new metric names.
 
-\textbf{4. Register the metrics port in \texttt{config/prometheus.yml}.} Add one \texttt{- targets: ['hybrid-rollup:9102']} entry under a new scrape job. All existing Grafana panels are PromQL queries---duplicate a panel, change the metric prefix, and the new sequencer appears in the dashboard without touching Grafana configuration directly.
+\textbf{4. Register the metrics port in \texttt{config/prometheus.yml}.} Add a scrape target such as \texttt{- targets: ['hybrid-rollup:9102']} under a new job. The Grafana panels are PromQL queries: duplicate a panel and change the metric prefix. If the new sequencer keeps consistent names (e.g.\ \texttt{hybrid\_l2\_batches\_total}), no Grafana JSON changes are needed.
 
-The Grafana dashboard is driven entirely by PromQL queries against Prometheus. As long as the new sequencer exports metrics with consistent naming (e.g.\ \texttt{hybrid\_l2\_batches\_total}), all existing visualisation panels can be duplicated by editing the query string, requiring no JSON schema changes.
-
-\textbf{5. Add tests.} New unit and integration tests must mock the new contract. The existing tests are coupled to the ZK and Optimistic class interfaces and do not cover a third type. The mock pattern in \texttt{tests/unit/test\_zk\_sequencer.py} can be used as a template.
+\textbf{5. Add tests.} New unit and integration tests must mock the new contract, since the current tests only cover the ZK and Optimistic classes. The mock pattern in \texttt{tests/unit/test\_zk\_sequencer.py} is a template.
 
 \subsection{Example: A Wallet-Connected Withdrawal Client}
 \label{sec:web3-demo}
 
-The \texttt{isFinalized()} interface described above is not only consumed by the test suite. We built a small \texttt{WithdrawalEscrow} contract and a static web page (\texttt{web3-demo/}) that demonstrate the same interface from a user's perspective: a wallet deposits ETH tied to a batch commitment, and a claim function releases it once \texttt{isFinalized()} returns true for that commitment. We deploy the contract twice, once against each verifier, and use ethers.js~\cite{ethersjs2024} to connect a browser wallet directly to the Hardhat node with no backend in between.
+The \texttt{isFinalized()} interface is also used outside the test suite. We built a small \texttt{WithdrawalEscrow} contract and a static page (\texttt{web3-demo/}) that show the interface from a user's side: a wallet deposits ETH tied to a batch commitment, and a claim function releases it once \texttt{isFinalized()} returns true for that commitment. We deploy the contract twice, once against each verifier, and use ethers.js~\cite{ethersjs2024} to connect the browser wallet straight to the Hardhat node with no backend.
 
-A scripted run against a freshly deployed stack (\texttt{l1/scripts/demo\_withdrawal\_flow.js}) makes the mechanism concrete. We deposit 0.05 ETH into the ZK escrow and check \texttt{isFinalized()} immediately afterward---it already returns true, because the demo commitment, submitted several transactions earlier during deployment, had already cleared its five-block window by the time our deposit landed. The same deposit into the Optimistic escrow returns \texttt{SOFT\_FINAL} with five blocks remaining; a claim attempted at that point reverts with \texttt{Not finalized yet}, and succeeds only after five more blocks are mined, closing out the ten-block challenge window measured from that commitment's own submission point. Both deposits are returned in full; across both round trips the only balance change on the depositor's account is gas, confirming this is a round trip rather than a one-way transfer. The capture in Figure~\ref{fig:web3-demo} comes from a live MetaMask run.
+A scripted run (\texttt{l1/scripts/demo\_withdrawal\_flow.js}) shows the flow. We deposit 0.05 ETH into the ZK escrow and call \texttt{isFinalized()} at once; it already returns true, because the demo commitment had cleared its five-block window before the deposit landed. The same deposit into the Optimistic escrow returns \texttt{SOFT\_FINAL} with five blocks left; a claim then reverts with \texttt{Not finalized yet} and succeeds after five more blocks, which closes the ten-block window counted from that commitment's submission. Both deposits come back in full, and the only balance change on the depositor's account is gas, which confirms a round trip rather than a one-way transfer. Figure~\ref{fig:web3-demo} comes from a live MetaMask run.
 
 \begin{figure}[htbp]
     \centering
@@ -317,10 +314,10 @@ A scripted run against a freshly deployed stack (\texttt{l1/scripts/demo\_withdr
     \label{fig:web3-demo}
 \end{figure}
 
-This demonstrates the finality rules described in Chapter~\ref{ch:evaluation}; it adds no measurements. Figure~\ref{fig:web3-demo} captures one run: the ZK panel reads \textquotedblleft Finalized --- claim available\textquotedblright\ with \textquotedblleft Already claimed\textquotedblright\ beneath it, while the Optimistic panel still reads \textquotedblleft Challenge window open --- 5 block(s) remaining\textquotedblright\ with its claim button disabled. The MetaMask Activity tab shows the signed transactions against the escrow addresses.
+This shows the finality rules from Chapter~\ref{ch:evaluation} and adds no measurements. In the captured run the ZK panel reads \textquotedblleft Finalized --- claim available\textquotedblright\ with \textquotedblleft Already claimed\textquotedblright\ below it, while the Optimistic panel still reads \textquotedblleft Challenge window open --- 5 block(s) remaining\textquotedblright\ with its claim button disabled. The MetaMask Activity tab shows the signed transactions against the escrow addresses.
 
 \section{From Code to Measurement}
 
-This chapter described how the design objectives from Chapter~\ref{ch:framework} became concrete code. The Layer~1 contracts enforce the correct finality rules for each architecture without running the full cryptographic operations that would make experimental iteration impractical. The Layer~2 sequencers implement the batching and submission logic that distinguishes ZK from Optimistic, with parameters exposed as environment variables so that any configuration can be tested by restarting the stack. The metrics layer exports histograms and counters that support the L1 submission check for RQ1, the loss set for RQ2, and the commitment and mock proof timings for RQ3. The automated test suite validates each component in isolation before anything runs against the live Hardhat node.
+This chapter showed how the design from Chapter~\ref{ch:framework} became code. The Layer~1 contracts enforce each architecture's finality rule without the full cryptographic cost that would slow iteration. The Layer~2 sequencers handle batching and submission, and their parameters are environment variables, so a different configuration needs only a restart. The metrics layer exports the counters and histograms behind the L1 submission check for RQ1, the loss set for RQ2, and the commitment and mock proof timings for RQ3. The test suite checks each component before it runs against the live Hardhat node.
 
-Chapter~\ref{ch:evaluation} takes these components as given and uses them to generate measurements. It reports what the numbers look like under normal load, high load, and adversarial conditions, and discusses what the differences mean for each architecture.
+Chapter~\ref{ch:evaluation} uses these components to produce measurements. It reports normal load, high load, and adversarial conditions, and discusses what the differences mean for each architecture.
