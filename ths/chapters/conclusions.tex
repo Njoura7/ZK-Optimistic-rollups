@@ -24,13 +24,17 @@ Two limitations are structural. The ZK proof in the framework is a mock proof ba
 
 \section{Future Work}
 
-The most direct extension is connecting the same stack to a public testnet. Sepolia and Holesky both provide free test ETH from faucets and real network conditions without mainnet costs. Stochastic block times and variable gas prices would replace the conditions this setup controls away, and we could then measure time from L1 submission to finality as a wall-clock latency without rewriting the framework code.
+Five extensions fit the same harness without changing its core question.
 
-A second direction is cloud deployment. The stack is already packaged into a single Docker Compose file. Running that on a cloud instance rather than a local machine would make the framework accessible to researchers without the hardware to run a local Ethereum node alongside two sequencers and a monitoring stack simultaneously. It would also support longer experiments and larger transaction volumes, and give collaborators a running instance rather than a local reproduction, which makes external checks easier to arrange.
+\textbf{Real proof cost.} Replace the mock with a Groth16 prover for one batch. The plan is in \texttt{docs/PATH\_B\_GROTH16.md}. This measures proof time, which this thesis leaves open.
 
-Adding a third architecture---a Validium variant, or a hybrid that uses ZK proofs for finality but Optimistic data posting---requires a new sequencer, contract, Compose service, scrape configuration, dashboard panels, and tests. The existing metrics schema can then be reused.
+\textbf{A public chain.} Run the stack on Sepolia or Holesky. Block times and gas prices become real. That lets us ask a new question about wall-clock finality; it does not change the results reported here.
 
-The main gap this thesis cannot close is the measured cost of real ZK proof generation. Replacing the mock with a real Groth16 prover on even a single batch would provide that lower bound without changing anything else about the framework.
+\textbf{A new finality rule.} Add a path outside rollups, such as a Validium variant or a plain batch poster with no proof and no challenge. It must expose the same hooks: pending pool, batch call, L1 check, and metrics. The question stays small: which rule makes a batch final, and what does that rule cost?
+
+\textbf{A wallet we can test.} Replace the supplied browser wallet demo with a scripted wallet. It deposits, tries an early claim, waits for the rule, claims again, and checks balances and reverts. It runs in CI without MetaMask.
+
+\textbf{AI safety as a check.} The harness could support a PhD line of work on safe AI help in student code. Each suggestion gets three fields: source, test result, human decision. A university club could teach the same rule. Nothing enters the repo on wording alone.
 
 \section{Practical Relevance}
 
