@@ -18,6 +18,7 @@
 % See elteikthesis_minted.tex for example
 \usepackage[newfloat]{minted}
 \usepackage{tikz}
+\usetikzlibrary{arrows.meta, fit}
 \removefromtoclist[float]{lol} % must be after loading minted
 % see: https://github.com/gpoore/minted/issues/390
 
@@ -31,7 +32,7 @@
 
 % Supervisor(s)' metadata
 \supervisor{Zsók Viktória} % internal supervisor's name
-\affiliation{Assistant Professor} % internal supervisor's affiliation
+\affiliation{Lecturer, PhD} % internal supervisor's affiliation
 %\extsupervisor{Jane Doe} % external supervisor's name
 %\extaffiliation{Senior Developer} % external supervisor's affiliation
 
@@ -92,7 +93,7 @@
 % =========================================
 \chapter*{\acklabel}
 \addcontentsline{toc}{chapter}{\acklabel}
-I would like to express my sincere gratitude to my supervisor, Assistant Professor Zsók Viktória, for her invaluable guidance and support throughout this research. Her expertise in software architecture and system design greatly influenced the framework presented in this thesis.
+I would like to express my sincere gratitude to my supervisor, Zsók Viktória, Lecturer, PhD, for her invaluable guidance and support throughout this research. Her expertise in software architecture and system design greatly influenced the framework presented in this thesis.
 
 I am also grateful to the open-source blockchain community for developing and maintaining the tools and libraries---Hardhat, web3.py, Prometheus, and Grafana---that made this implementation possible.
 

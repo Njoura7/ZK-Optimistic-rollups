@@ -98,11 +98,50 @@ To deploy the framework, we run a single Docker Compose~\cite{compose2024} comma
 
 \section{How Transactions Flow Through the Framework}
 
-When we submit a transaction, here is what happens. The test scenario sends HTTP POST to one of the sequencers. The sequencer adds the transaction to a pending pool. When the pool reaches a threshold (100 transactions for ZK, 200 for Optimistic), the sequencer creates a batch. Both sequencers compute the same batch commitment over ABI-encoded \texttt{(from,to,value)} tuples. The ZK path additionally computes a domain-separated mock proof. Then the sequencer sends the commitment to Layer~1.
+Figure~\ref{fig:batch-flow} shows one run. The scenario sends an HTTP POST to a sequencer. The sequencer adds the transaction to the pending pool and builds a batch when the threshold is reached. Both paths build the same commitment. The ZK path also builds a mock proof. Layer~1 then applies the rule for that path. We record the submission block and the rule-satisfaction block. Hardhat gives no wall-clock finality time.
 
-The Layer~1 contract either verifies the proof (ZK) or opens a challenge window (Optimistic). For ZK, finality happens when the proof is verified and five additional blocks have passed. For Optimistic, finality happens when the challenge window closes and no dispute was filed.
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        step/.style={draw, rounded corners, align=center, minimum width=4.6cm,
+            minimum height=0.75cm, font=\footnotesize},
+        branch/.style={draw, rounded corners, align=center, minimum width=4.2cm,
+            minimum height=0.75cm, font=\footnotesize},
+        flow/.style={-{Stealth[length=2mm]}, thick}
+    ]
+        \node[step] (post)   at (0,3.0) {Scenario sends HTTP POST};
+        \node[step] (pool)   at (0,2.0) {Sequencer adds tx\\to pending pool};
+        \node[step] (thresh) at (0,1.0) {Batch threshold\\ZK: 100 tx / Opt: 200 tx};
+        \node[step] (commit) at (0,0.0) {Both paths build the same\\keccak256 Merkle commitment};
 
-We record the submission block and the block at which the contract rule is satisfied. Hardhat does not assign a wall-clock duration to those blocks. The separate L1 submission histogram records the time from transaction send to receipt.
+        \node[branch] (zk)   at (-2.3,-1.2) {ZK path\\add mock proof, submit to L1};
+        \node[branch] (opt)  at (2.3,-1.2) {Optimistic path\\submit commitment only};
+
+        \node[branch] (zkfin)  at (-2.3,-2.3) {Verify proof + 5 blocks\\then final};
+        \node[branch] (optfin) at (2.3,-2.3) {Open 10-block window\\then final if unchallenged};
+
+        \node[step] (record) at (0,-3.3) {Record submission block\\and rule-satisfaction block};
+
+        \draw[flow] (post.south) -- (pool.north);
+        \draw[flow] (pool.south) -- (thresh.north);
+        \draw[flow] (thresh.south) -- (commit.north);
+
+        \coordinate (split) at (0,-0.55);
+        \draw[flow] (commit.south) -- (split);
+        \draw[flow] (split) -| (zk.north);
+        \draw[flow] (split) -| (opt.north);
+
+        \draw[flow] (zk.south) -- (zkfin.north);
+        \draw[flow] (opt.south) -- (optfin.north);
+
+        \coordinate (join) at (0,-2.80);
+        \draw[flow] (zkfin.south) -- ++(0,-0.20) -| (join);
+        \draw[flow] (optfin.south) -- ++(0,-0.20) -| (join);
+        \draw[flow] (join) -- (record.north);
+    \end{tikzpicture}
+    \caption{Transaction flow in the testbed}
+    \label{fig:batch-flow}
+\end{figure}
 
 \section{Why These Design Choices}
 
