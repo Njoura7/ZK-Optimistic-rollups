@@ -22,7 +22,7 @@ We treat a blockchain as a replicated state machine~\cite{vansteen2023distribute
 
 Layer~2 moves execution away from the base chain~\cite{gudgeon2020sok}. A sequencer orders and runs transactions off-chain, then posts a state commitment to a Layer~1 contract. Layer~1 checks the commitment. It does not run each transaction again. This spreads the fixed cost of one Layer~1 submission across all transactions in the batch~\cite{sok-layer2}.
 
-ZK submissions include a validity proof. Optimistic submissions include no proof and rely on a post-hoc fraud challenge~\cite{sok-layer2}. In this thesis, gas means EVM gas units from Hardhat receipts. We use it only to compare the two local submissions. Hardhat has no market gas price, so we do not convert gas to ETH or dollars.
+ZK submissions include a validity proof. Optimistic submissions include no proof and rely on a post-hoc fraud challenge~\cite{sok-layer2}. Gas in this thesis means EVM gas units from Hardhat receipts, used only to compare the two local submissions; with no market price, we do not convert it to ETH or dollars.
 
 % -----------------------------------------
 \section{ZK Rollups}
@@ -38,7 +38,7 @@ Safety comes from proof soundness~\cite{sok-layer2}: a dishonest sequencer canno
 Real proofs are expensive to generate. Pairing-based verification also costs more than a hash comparison~\cite{groth2016size}. Our mock proof uses a domain-separated keccak hash, so its timing is not a production cost estimate. PLONK~\cite{gabizon2019plonk} and STARKs~\cite{bensasson2018stark} reduce this overhead in different ways.
 
 \textbf{Framework instantiation.}
-Both sequencers call \texttt{l2\_common.commitment.batch\_merkle\_root}. It builds a keccak256 binary Merkle root over ABI-encoded \texttt{(from,to,value)} tuples. This is a batch commitment. It is not a post-execution state trie root. \texttt{ZKVerifier.sol} takes that root with a 32-byte mock proof and checks only that the proof is non-zero. There is no circuit and no pairing check. We keep the rule that a proof is required at submission. We do not claim real proving cost. The ZK batch size is 100 transactions and the polling interval is 5 seconds.
+Both sequencers call \texttt{l2\_common.commitment.batch\_merkle\_root}. It builds a keccak256 binary Merkle root over ABI-encoded \texttt{(from,to,value)} tuples: a batch commitment, not a post-execution state trie root. \texttt{ZKVerifier.sol} takes that root with a 32-byte mock proof and checks only that the proof is non-zero. There is no circuit and no pairing check. We keep the rule that a proof is required at submission, and we do not claim real proving cost. The ZK batch size is 100 transactions and the polling interval is 5 seconds.
 
 % -----------------------------------------
 \section{Optimistic Rollups}
@@ -56,9 +56,9 @@ Safety needs at least one honest watcher. That watcher must challenge invalid ro
 The challenge window delays withdrawals to Layer~1. A liquidity provider can offer an early exit for a fee. Watchers need the full transaction data to rebuild state, and EIP-4844 blobs reduce that data cost in recent deployments~\cite{eip4844}.
 
 \textbf{Framework instantiation.}
-\texttt{l2-optimistic/sequencer.py} submits the same batch commitment without proof generation. Both sequencers call \texttt{l2\_common.commitment.batch\_merkle\_root} on ABI-encoded \texttt{(from,to,value)} tuples. The Optimistic batch size is 200 transactions and the polling interval is 8 seconds. Both sequencers cache the verifier handle after the first load. If deployment is still pending, they retry on the next batch. We trigger recovery scenarios from the harness and read them from Prometheus on ports 9100 (ZK) and 9101 (Optimistic).
+\texttt{l2-optimistic/sequencer.py} submits the same batch commitment without proof generation. Both sequencers call the same commitment helper on ABI-encoded \texttt{(from,to,value)} tuples. The Optimistic batch size is 200 transactions and the polling interval is 8 seconds. Both sequencers cache the verifier handle after the first load and retry on the next batch if deployment is still pending.
 
-Both rollup families move execution off-chain and anchor security on Layer~1. The difference is the link between the two. ZK uses immediate proof verification. Optimistic uses a delayed challenge window. This choice explains the finality rule and invalid-submission handling. Configuration explains the rest: batch thresholds drive crash loss, and the larger commitment struct explains the small gas difference (Chapter~\ref{ch:evaluation}). Table~\ref{tab:bg-summary} compares the two designs. The gas row describes production systems; in our testbed both submissions are close, and Optimistic is slightly higher because its commitment struct is larger (Chapter~\ref{ch:evaluation}).
+Both families move execution off-chain and anchor security on Layer~1; they differ in the link between the two. ZK uses immediate proof verification, Optimistic a delayed challenge window, and that choice explains the finality rule and invalid-submission handling. Configuration explains the rest: batch thresholds drive crash loss, and the larger commitment struct gives the small gas difference. Table~\ref{tab:bg-summary} compares the designs; its gas row describes production systems, while in our testbed both submissions are close and Optimistic is slightly higher (Chapter~\ref{ch:evaluation}).
 
 \begin{table}[htbp]
     \centering

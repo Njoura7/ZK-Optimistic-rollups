@@ -8,29 +8,11 @@ This chapter describes the testbed design. Both rollup types run against the sam
 
 \section{Design Requirements}
 
-Five requirements drove the design:
-
-\textbf{Finality rule comparison.} Both contracts store the submission block and the block where the finality rule is met. We report the rule and the shared L1 submission step. Hardhat gives no wall-clock finality measurement.
-
-\textbf{Failure observation.} We drop the RPC connection while a batch is being assembled. We record the pending transactions lost and the Layer~1 state integrity. We do not time a restart. Normal execution alone would leave the loss behaviour untested.
-
-\textbf{Shared Layer~1.} Both rollups use one Hardhat node. Separate nodes or separate runs would let the environment, rather than the architecture, explain any difference.
-
-\textbf{Single-command deployment.} The testbed starts with \texttt{docker compose up -{}-build}. Reproducing the results should not need manual steps that differ between machines.
-
-\textbf{Instrumentation.} Each sequencer exports throughput, batch counts, L1 submission latency, and, for ZK, proof generation time. Prometheus stores them and Grafana displays them.
+Five requirements drove the design. The finality rule comparison needed both contracts to store the submission block and the block where the rule is met, so we can report the rule and the shared L1 submission step; Hardhat gives no wall-clock finality measurement. Failure observation needed an RPC drop while a batch is being assembled, recording the pending transactions lost and Layer~1 state integrity, without timing a restart. Both rollups had to share one Hardhat node, because separate nodes or separate runs would let the environment explain any difference. Deployment had to start with \texttt{docker compose up -{}-build}, so reproducing the results needs no manual steps that differ between machines. Instrumentation had to export throughput, batch counts, L1 submission latency and, for ZK, proof generation time through Prometheus and Grafana.
 
 \section{System Architecture}
 
-Four components work together to compare the two rollup types.
-
-The first is a local Ethereum node running Hardhat~\cite{hardhat2024}. It hosts both verifier contracts, so network delay and block timing affect both rollups equally and cannot favour one architecture.
-
-The second is two sequencers, each a separate Python process in one Docker~\cite{docker2024} container. They connect to the shared node, with ZK on port 5000 and Optimistic on port 5001. Separate processes mean one can crash while the other keeps running, so failures can be measured in isolation.
-
-The third is a Flask~\cite{flask2024} dashboard. It shows live metrics from both sequencers and triggers the staged scenarios, including RPC loss.
-
-The fourth is the metrics stack. Prometheus~\cite{prometheus2024} scrapes both sequencers on ports 9100 and 9101, and Grafana~\cite{grafana2024} plots the time series for later analysis.
+Four components work together. A local Ethereum node running Hardhat~\cite{hardhat2024} hosts both verifier contracts, so network delay and block timing affect both rollups equally and cannot favour one architecture. Two sequencers, each a separate Python process in one Docker~\cite{docker2024} container, connect to the shared node, with ZK on port 5000 and Optimistic on port 5001; separate processes mean one can crash while the other keeps running, so failures can be measured in isolation. A Flask~\cite{flask2024} dashboard shows live metrics from both sequencers and triggers the staged scenarios, including RPC loss. Prometheus~\cite{prometheus2024} scrapes both sequencers on ports 9100 and 9101, and Grafana~\cite{grafana2024} plots the time series for later analysis.
 
 Figure~\ref{fig:architecture} shows how these pieces connect.
 
@@ -155,9 +137,9 @@ Figure~\ref{fig:batch-flow} shows one run. The scenario posts a transaction to a
 
 We use a domain-separated keccak hash as a mock proof instead of a real zk-SNARK. Real proofs need elliptic-curve pairings, are far slower, and usually need specialised hardware. The mock keeps repeated runs cheap. Both sequencers still build the same commitment and submit it to Layer~1, so the difference between requiring a proof and not requiring one remains. We do not extrapolate mock timings to production proving cost.
 
-The ZK batch size is 100 transactions and the Optimistic batch size is 200. Bigger batches spread the fixed Layer~1 submission cost over more transactions, as long as batch assembly stays fast. The ZK path adds a mock proof step, so it uses smaller batches and a shorter polling interval; the commitment takes a few milliseconds per batch and the proof less (Chapter~\ref{ch:evaluation}). Optimistic has no proof step, so it can use a larger batch and a longer interval. These are configuration choices, not a measured throughput optimum.
+The ZK batch size is 100 transactions and the Optimistic batch size is 200. Bigger batches spread the fixed Layer~1 submission cost over more transactions, as long as batch assembly stays fast. The ZK path adds a mock proof step, so it uses smaller batches and a shorter polling interval; the commitment takes a few milliseconds per batch and the proof less (Chapter~\ref{ch:evaluation}). Optimistic has no proof step, so it can batch larger and poll less often. These are configuration choices, not a measured throughput optimum.
 
-The Optimistic challenge window is compressed to 10 L1 blocks from the 7-day production value. Hardhat has no wall-clock block timer, so the window has no fixed length in minutes. A ten-block window keeps two things: invalid state can still be challenged before finality, and runs stay short.
+The Optimistic challenge window is compressed from the seven-day production value to 10 L1 blocks. Hardhat has no wall-clock block timer, so the window has no fixed length in minutes. Ten blocks still let invalid state be challenged before finality, and they keep runs short.
 
 Isolating each rollup on its own Layer~1 node would add timing and block-production differences that could skew the L1 submission results. One shared node removes that source of error.
 
@@ -270,6 +252,6 @@ This lets a researcher rerun the harness with another configuration and compare 
 
 The framework gives both rollups the same conditions: one Layer~1 node, one machine, one network. The choices in this chapter (batch sizes, the compressed challenge window, and the keccak mock proof) trade experimental cost for architectural faithfulness. We flag each one where it appears so the results can be read with the right scope.
 
-Two simplifications matter for the rest of the thesis. Transactions are not executed against a real state tree; both sequencers build a deterministic keccak256 Merkle batch commitment over ABI-encoded \texttt{(from,to,value)} tuples, not a post-execution state trie root. ZK proofs are also not checked cryptographically: the contract checks that a proof is present, not that it is correct. Both keep the properties the comparison needs. ZK still requires a proof at submission, and Optimistic still needs a challenge window before finality. Neither pays the hardware and time cost of real cryptography.
+Two simplifications matter for the rest of the thesis. Transactions are not executed against a real state tree: both sequencers build a deterministic keccak256 Merkle batch commitment over ABI-encoded \texttt{(from,to,value)} tuples, not a post-execution state trie root. ZK proofs are not checked cryptographically either; the contract checks that a proof is present, not that it is correct. Both keep the properties the comparison needs --- ZK still requires a proof at submission, Optimistic still needs a challenge window before finality --- without the hardware and time cost of real cryptography.
 
 Chapter~\ref{ch:implementation} shows how each component is built: what the contracts store, when the sequencers batch, and how the metrics layer records timestamps.
