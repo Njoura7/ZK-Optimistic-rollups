@@ -103,41 +103,49 @@ Figure~\ref{fig:batch-flow} shows one run. The scenario posts a transaction to a
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
-        flowbox/.style={draw, rounded corners, align=center, minimum width=4.6cm,
-            minimum height=0.75cm, font=\footnotesize},
-        branch/.style={draw, rounded corners, align=center, minimum width=4.2cm,
-            minimum height=0.75cm, font=\footnotesize},
+        node distance=7mm,
+        box/.style={draw, rounded corners=2pt, align=center,
+            font=\footnotesize, text width=5.2cm, inner sep=4pt},
+        branch/.style={box, text width=4.6cm, fill=gray!10},
         flow/.style={-{Stealth[length=2mm]}, thick}
     ]
-        \node[flowbox] (post)   at (0,3.0) {Scenario sends HTTP POST};
-        \node[flowbox] (pool)   at (0,2.0) {Sequencer adds tx\\to pending pool};
-        \node[flowbox] (thresh) at (0,1.0) {Batch threshold\\ZK: 100 tx / Opt: 200 tx};
-        \node[flowbox] (commit) at (0,0.0) {Both paths build the same\\keccak256 Merkle commitment};
+        % shared path
+        \node[box] (post) {Scenario sends HTTP POST};
+        \node[box, below=of post] (pool) {Sequencer adds tx\\to pending pool};
+        \node[box, below=of pool] (thresh) {Batch threshold\\ZK: 100 tx / Opt: 200 tx};
+        \node[box, below=of thresh] (commit) {Both paths build the same\\keccak256 Merkle commitment};
 
-        \node[branch] (zk)   at (-2.3,-1.2) {ZK path\\add mock proof, submit to L1};
-        \node[branch] (opt)  at (2.3,-1.2) {Optimistic path\\submit commitment only};
+        % two branches
+        \node[branch, below=12mm of commit, xshift=-2.7cm] (zk)
+            {ZK path\\add mock proof, submit to L1};
+        \node[branch, below=12mm of commit, xshift=2.7cm] (opt)
+            {Optimistic path\\submit commitment only};
 
-        \node[branch] (zkfin)  at (-2.3,-2.3) {Verify proof + 5 blocks\\then final};
-        \node[branch] (optfin) at (2.3,-2.3) {Open 10-block window\\then final if unchallenged};
+        \node[branch, below=of zk] (zkfin)
+            {Verify proof + 5 blocks\\then final};
+        \node[branch, below=of opt] (optfin)
+            {Open 10-block window\\then final if unchallenged};
 
-        \node[flowbox] (record) at (0,-3.3) {Record submission block\\and rule-satisfaction block};
+        % join
+        \node[box, below=12mm of zkfin, xshift=2.7cm] (record)
+            {Record submission block\\and rule-satisfaction block};
 
-        \draw[flow] (post.south) -- (pool.north);
-        \draw[flow] (pool.south) -- (thresh.north);
-        \draw[flow] (thresh.south) -- (commit.north);
+        % arrows
+        \draw[flow] (post) -- (pool);
+        \draw[flow] (pool) -- (thresh);
+        \draw[flow] (thresh) -- (commit);
 
-        \coordinate (split) at (0,-0.55);
-        \draw[flow] (commit.south) -- (split);
+        \draw[thick] (commit.south) -- ++(0,-6mm) coordinate (split);
         \draw[flow] (split) -| (zk.north);
         \draw[flow] (split) -| (opt.north);
 
-        \draw[flow] (zk.south) -- (zkfin.north);
-        \draw[flow] (opt.south) -- (optfin.north);
+        \draw[flow] (zk) -- (zkfin);
+        \draw[flow] (opt) -- (optfin);
 
-        \coordinate (join) at (0,-2.80);
-        \draw[flow] (zkfin.south) -- ++(0,-0.20) -| (join);
-        \draw[flow] (optfin.south) -- ++(0,-0.20) -| (join);
-        \draw[flow] (join) -- (record.north);
+        \draw[thick] (zkfin.south) -- ++(0,-5mm) coordinate (zkj);
+        \draw[thick] (optfin.south) -- ++(0,-5mm) coordinate (optj);
+        \draw[flow] (zkj) -| (record.north);
+        \draw[flow] (optj) -| (record.north);
     \end{tikzpicture}
     \caption{Transaction flow in the testbed}
     \label{fig:batch-flow}
