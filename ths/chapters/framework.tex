@@ -103,16 +103,16 @@ Figure~\ref{fig:batch-flow} shows one run. The scenario posts a transaction to a
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
-        step/.style={draw, rounded corners, align=center, minimum width=4.6cm,
+        flowbox/.style={draw, rounded corners, align=center, minimum width=4.6cm,
             minimum height=0.75cm, font=\footnotesize},
         branch/.style={draw, rounded corners, align=center, minimum width=4.2cm,
             minimum height=0.75cm, font=\footnotesize},
         flow/.style={-{Stealth[length=2mm]}, thick}
     ]
-        \node[step] (post)   at (0,3.0) {Scenario sends HTTP POST};
-        \node[step] (pool)   at (0,2.0) {Sequencer adds tx\\to pending pool};
-        \node[step] (thresh) at (0,1.0) {Batch threshold\\ZK: 100 tx / Opt: 200 tx};
-        \node[step] (commit) at (0,0.0) {Both paths build the same\\keccak256 Merkle commitment};
+        \node[flowbox] (post)   at (0,3.0) {Scenario sends HTTP POST};
+        \node[flowbox] (pool)   at (0,2.0) {Sequencer adds tx\\to pending pool};
+        \node[flowbox] (thresh) at (0,1.0) {Batch threshold\\ZK: 100 tx / Opt: 200 tx};
+        \node[flowbox] (commit) at (0,0.0) {Both paths build the same\\keccak256 Merkle commitment};
 
         \node[branch] (zk)   at (-2.3,-1.2) {ZK path\\add mock proof, submit to L1};
         \node[branch] (opt)  at (2.3,-1.2) {Optimistic path\\submit commitment only};
@@ -120,7 +120,7 @@ Figure~\ref{fig:batch-flow} shows one run. The scenario posts a transaction to a
         \node[branch] (zkfin)  at (-2.3,-2.3) {Verify proof + 5 blocks\\then final};
         \node[branch] (optfin) at (2.3,-2.3) {Open 10-block window\\then final if unchallenged};
 
-        \node[step] (record) at (0,-3.3) {Record submission block\\and rule-satisfaction block};
+        \node[flowbox] (record) at (0,-3.3) {Record submission block\\and rule-satisfaction block};
 
         \draw[flow] (post.south) -- (pool.north);
         \draw[flow] (pool.south) -- (thresh.north);
