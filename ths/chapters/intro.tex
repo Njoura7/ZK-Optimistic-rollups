@@ -6,11 +6,11 @@
 
 \section{The Problem}
 
-Bitcoin~\cite{nakamoto2008bitcoin} lets two strangers exchange value without a bank. Ethereum~\cite{wood2014ethereum} extends this idea to programmable code. Both networks have a throughput limit: Bitcoin handles around 7 transactions per second and Ethereum around 15, while traditional payment networks handle thousands~\cite{croman2016scaling}. Every node checks every transaction, which keeps the network secure but caps throughput.
+Bitcoin~\cite{nakamoto2008bitcoin} lets two strangers exchange value without a bank. Ethereum~\cite{wood2014ethereum} extends this idea to programmable code. Both networks have a throughput limit: Bitcoin handles around 7 transactions per second and Ethereum around 15, while traditional payment networks handle thousands~\cite{croman2016scaling}. Every node checks every transaction, which is secure but caps throughput.
 
 Layer~2 systems move execution off-chain. A sequencer collects transactions into a batch, computes a state commitment and posts it to Layer~1, which checks the commitment instead of every transaction. A ZK~Rollup sends a cryptographic proof with the batch, so Layer~1 can verify it immediately. An Optimistic~Rollup sends only the state root and opens a challenge window; if nobody challenges, the batch becomes final.
 
-Theory describes both designs. We have less measured data about how they behave when failures happen.
+Theory describes both designs. We have less measured data on how they behave under failure.
 
 \section{Motivation}
 
@@ -18,9 +18,9 @@ Distributed systems is a core topic in software architecture. Van Steen and Tane
 
 \section{Research Gap}
 
-Academic papers on Layer~2 protocols focus on security proofs and normal-case throughput, and production deployments show the systems can run at scale. What is missing is measured failure behaviour: how each architecture reacts to sequencer crashes, invalid state submissions and reorganisations, and how the two compare under the same conditions.
+Academic papers on Layer~2 protocols focus on security proofs and normal-case throughput, and production deployments show they run at scale. What is missing is measured failure behaviour: how each architecture reacts to sequencer crashes, invalid state submissions and reorganisations, and how the two compare under the same conditions.
 
-Most evaluations measure throughput under ideal load and latency when the sequencer works. In real systems, sequencer outages happen and short reorganisations are normal. We did not find published work that measures ZK and Optimistic behaviour side by side in these conditions with a reproducible setup.
+Most evaluations measure throughput under ideal load and latency when the sequencer works. In real systems, sequencer outages happen and short reorganisations are normal. We did not find published work that measures both side by side in these conditions with a reproducible setup.
 
 \section{Research Questions}
 
@@ -35,12 +35,12 @@ Most evaluations measure throughput under ideal load and latency when the sequen
 
 \section{Innovation and Contributions}
 
-We built a testbed where both rollup architectures run against the same local Ethereum node~\cite{hardhat2024}, under the same conditions, including RPC loss and verifier rejection. Both sequencers compute the same canonical keccak256 binary Merkle batch commitment over ABI-encoded \texttt{(from,to,value)} tuples, so the commitment cannot explain a timing difference; the small gas difference is reported in Chapter~\ref{ch:evaluation}. We record the pending transaction loss and the Layer~1 state. The main result comes from the protocol rules: the ZK path finalises after a proof plus five L1 blocks, while the Optimistic path waits a ten-block challenge window in the demo (about seven days in production). If we assume roughly 15~seconds for ZK, the production gap is about 40,320 times. This assumes protocol parameters, since Hardhat gives no meaningful wall-clock finality.
+We built a testbed where both rollup architectures run against the same local Ethereum node~\cite{hardhat2024}, under the same conditions, including RPC loss and verifier rejection. Both sequencers compute the same canonical keccak256 binary Merkle batch commitment over ABI-encoded \texttt{(from,to,value)} tuples, so the commitment cannot explain a timing difference; the small gas difference appears in Chapter~\ref{ch:evaluation}. We record the pending transaction loss and the Layer~1 state. The main result comes from the protocol rules: the ZK path finalises after a proof plus five L1 blocks, while the Optimistic path waits a ten-block challenge window in the demo (about seven days in production). If we assume roughly 15~seconds for ZK, the production gap is about 40,320 times. This assumes protocol parameters, since Hardhat gives no meaningful wall-clock finality.
 
-This work differs from existing evaluations in two ways. First, we compare both rollup types under the same adversarial conditions on the same node, where most benchmarks test one architecture in isolation. Second, the results are reproducible: one Docker command starts the testbed, and a golden vector plus a committed raw artefact fix the commitment and crash-loss figures. The sequencer interface also makes the testbed extensible; a third rollup type needs a new sequencer, contract, Compose service, scrape configuration, dashboard panels and tests.
+This work differs from existing evaluations in two ways. First, we compare both types under the same adversarial conditions on the same node, where most benchmarks test one architecture in isolation. Second, the results are reproducible: one Docker command starts the testbed, and a golden vector plus a committed raw artefact fix the commitment and crash-loss figures. The sequencer interface also makes the testbed extensible; a third rollup type needs a new sequencer, contract, Compose service and tests.
 
-Gas figures are EVM gas units from Hardhat receipts, compared directly; with no market price they are not converted to ETH or dollars.
+Gas figures are EVM gas units from Hardhat receipts, compared directly; with no market price they stay unconverted.
 
 \section{Thesis Structure}
 
-Chapter~\ref{ch:background} explains why blockchains are slow by design and how ZK and Optimistic rollups handle that differently, connecting the theory to the code we built. Chapter~\ref{ch:relatedwork} reviews related work and states the gap. Chapters~\ref{ch:framework} and~\ref{ch:implementation} describe the design and implementation: the test environment, contracts, sequencer processes, metrics stack, and automated tests. Chapter~\ref{ch:evaluation} reports the measurements under normal and adversarial conditions, and it separates tested results from architectural arguments. Chapter~\ref{ch:conclusion} summarises the findings and lists open questions for future work.
+Chapter~\ref{ch:background} explains why blockchains are slow by design and how ZK and Optimistic rollups handle that differently, connecting the theory to the code we built. Chapter~\ref{ch:relatedwork} reviews related work and states the gap. Chapters~\ref{ch:framework} and~\ref{ch:implementation} describe the design and implementation: the test environment, contracts, sequencer processes, metrics stack, and automated tests. Chapter~\ref{ch:evaluation} reports the measurements under normal and adversarial conditions, separating tested results from architectural arguments. Chapter~\ref{ch:conclusion} summarises the findings and lists open questions for future work.
